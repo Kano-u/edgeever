@@ -1,3 +1,6 @@
+> [!IMPORTANT]
+> This is an **unofficial personal fork** of [tianma-if/edgeever](https://github.com/tianma-if/edgeever), not maintained by or affiliated with the EdgeEver project. It only adds a WorkBuddy share-gateway login to the Android app; see [WORKBUDDY_FORK.md](WORKBUDDY_FORK.md). For the official project, use the upstream repository.
+
 <div align="center">
   <h1>
     <img src="assets/brand/edgeever-icon.svg" alt="EdgeEver logo" width="48" align="absmiddle" /> EdgeEver

@@ -1,3 +1,6 @@
+> [!IMPORTANT]
+> 这是 [tianma-if/edgeever](https://github.com/tianma-if/edgeever) 的**非官方个人 fork**，与 EdgeEver 官方项目无关、不由其维护。它只在安卓 App 中增加了通过 WorkBuddy 分享网关登录的能力，说明见 [WORKBUDDY_FORK.md](WORKBUDDY_FORK.md)。官方版本请使用上游仓库。
+
 <div align="center">
   <h1>
     <img src="assets/brand/edgeever-icon.svg" alt="EdgeEver Logo" width="48" align="absmiddle" /> EdgeEver

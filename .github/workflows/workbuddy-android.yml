@@ -17,8 +17,9 @@ on:
       - "bun.lock"
       - ".github/workflows/workbuddy-android.yml"
 
+# `contents: write` is needed to replace the APK on the draft release.
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: workbuddy-android-${{ github.ref }}
@@ -60,6 +61,15 @@ jobs:
             sleep "$((15 * attempt))"
           done
 
+      # Only the suites covering this fork's changes; the full upstream test run needs
+      # services this workflow does not set up.
+      - name: Test the share-gateway changes
+        run: |
+          bun test \
+            packages/client/src/index.test.mjs \
+            apps/mobile/src/lib/instance-access.test.ts \
+            apps/mobile/src/lib/mobile-attachments.test.mjs
+
       - name: Typecheck
         run: bun run typecheck:mobile
 
@@ -89,11 +99,16 @@ jobs:
             "$RUNNER_TEMP/apk/EdgeEver-workbuddy-v${version}-arm64-unsigned.apk"
           ls -la "$RUNNER_TEMP/apk"
 
-      - name: Upload APK
-        uses: actions/upload-artifact@v7
-        with:
-          name: edgeever-workbuddy-android-unsigned
-          path: ${{ runner.temp }}/apk/*.apk
-          if-no-files-found: error
-          compression-level: 0
-          retention-days: 30
+      - name: Upload APK to the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # A draft release and its assets are visible to maintainers only. The build
+          # still carries the EdgeEver name and icon, and the upstream trademark policy
+          # forbids distributing modified clients under that branding.
+          if ! gh release view workbuddy-android --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create workbuddy-android --repo "$GITHUB_REPOSITORY" --draft \
+              --title "WorkBuddy fork Android APK" \
+              --notes "Unsigned arm64 build of this fork's Android app, for the maintainer's own use. Sign it locally before installing (WORKBUDDY_FORK.md, section 4)."
+          fi
+          gh release upload workbuddy-android "$RUNNER_TEMP/apk/"*.apk --repo "$GITHUB_REPOSITORY" --clobber

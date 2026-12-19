@@ -4,7 +4,7 @@
 
 2026-12-19 已实现。改动只在安卓端和共享客户端传输层，**服务端没有改动也不需要重新部署**（线上仍是上游 v2.67.0）。
 
-- 代码托管：GitHub 私有仓库 `Kano-u/edgeever`。本地克隆 `D:\2\EdgeEver` 的远程名 `github` 指向它，`origin` 仍指上游以便合并更新。
+- 代码托管：GitHub **公开**仓库 `Kano-u/edgeever`（应用户要求公开；仓库描述和 README 顶部都标明是非官方个人 fork）。本地克隆 `D:\2\EdgeEver` 的远程名 `github` 指向它，`origin` 仍指上游以便合并更新。本地的 fork 分支是 `workbuddy`，推送为远端的 `main`；本地 `main` 保持与上游一致。
 - 安装包：由 GitHub Actions 构建（第 4 节）。USB 真机验证尚未完成（构建时没有连接设备）。
 
 ## 1. 部署现状（不要重复部署）
@@ -35,20 +35,22 @@
 | `apps/mobile/src/screens/LoginScreen.tsx` | 新增「分享码（可选）」输入；地址栏失焦时若内容是完整分享链接，自动拆成实例地址 + 分享码；网关 403 时提示填写分享码。 |
 | `apps/mobile/src/lib/mobile-attachments.ts`、`screens/WorkspaceMemoDetail.tsx`、`hooks/useMobileEditorResourceActions.ts`、`components/MobileVideoPlayerModal.tsx` 及其调用方 | 不经过 transport 的实例请求（附件下载、图片/SVG、视频流）同样带上这些头。 |
 | `apps/mobile/src/lib/mobile-update.tsx`、`apps/mobile/app.json` | **关闭 fork 包的所有更新渠道**（`UPDATES_DISABLED`、`updates.enabled: false`）。上游 EAS OTA / GitHub Release / Play 更新会用官方包覆盖本 fork，绝不能打开。 |
-| `.github/workflows/workbuddy-android.yml` | 在 GitHub 托管的 Ubuntu runner 上构建未签名的 arm64 APK（第 4 节）。 |
+| `.github/workflows/workbuddy-android.yml` | 在 GitHub 托管的 Ubuntu runner 上构建未签名的 arm64 APK，挂到 draft release 上（第 4 节）。 |
 
 没有分享码的实例（普通自建、官方 demo）行为与上游完全一致：`instanceHeaders` 为 `undefined`，仍走 Bearer token。
 
 ## 4. 安卓包构建与签名
 
-`apps/mobile` 是 Expo SDK 57 / React Native 0.86 工程，`android/` 不入库，由 prebuild 生成。**用 GitHub Actions 构建**：`.github/workflows/workbuddy-android.yml` 的流程与上游 `bun run build:android:fast` 一致（`bun install --frozen-lockfile` → `typecheck:mobile` → `expo prebuild` → `:app:assembleRelease`，关闭 R8 / 资源压缩 / PNG crunch，仅 arm64-v8a）。产物是**未签名**的 `EdgeEver-workbuddy-v<版本>-arm64-unsigned.apk`，保留 30 天。
+`apps/mobile` 是 Expo SDK 57 / React Native 0.86 工程，`android/` 不入库，由 prebuild 生成。**用 GitHub Actions 构建**：`.github/workflows/workbuddy-android.yml` 的流程与上游 `bun run build:android:fast` 一致（`bun install --frozen-lockfile` → fork 相关单测 → `typecheck:mobile` → `expo prebuild` → `:app:assembleRelease`，关闭 R8 / 资源压缩 / PNG crunch，仅 arm64-v8a）。产物是**未签名**的 `EdgeEver-workbuddy-v<版本>-arm64-unsigned.apk`，挂到 draft release `workbuddy-android` 上（每次构建覆盖）。
+
+draft release 而不是公开 artifact：仓库是公开的，Actions artifact 任何人都能下载；而这个包仍保留 EdgeEver 的名称、图标和包名，上游的 `TRADEMARK.md` 禁止在保留该品牌的情况下向他人分发修改后的客户端。draft release 及其文件只有仓库维护者可见。个人自用和 fork 源码（注明来源）是允许的。
 
 签名密钥不上传 GitHub：下载后在本机用个人 keystore 签名。
 
 ```sh
 gh workflow run workbuddy-android.yml --repo Kano-u/edgeever   # 推送到 main 且改动相关路径时也会自动触发
 gh run watch --repo Kano-u/edgeever
-gh run download --repo Kano-u/edgeever --name edgeever-workbuddy-android-unsigned \
+gh release download workbuddy-android --repo Kano-u/edgeever --pattern '*-unsigned.apk' \
   --dir D:/2/wbexec/.state/edgeever-android-signing/download
 bash D:/2/wbexec/.state/edgeever-android-signing/sign-apk.sh \
   D:/2/wbexec/.state/edgeever-android-signing/download/*-unsigned.apk
@@ -90,4 +92,4 @@ adb install -r <签名后的 apk>
 - App 内「分享笔记」生成的 `/share/<token>` 链接不含分享码，网关后对外访问仍会被 403（有意不把分享码带出去）。
 - 分享码变更（例如换了沙箱）后，在 App 里退出登录再用新分享链接登录即可。
 - 跟进上游：`git fetch origin` 后合并上游 `main`，推送到 `github` 远程会自动触发构建；核对 `.github/workflows/` 里是否新增了需要禁用的工作流。
-- 许可：上游 AGPL-3.0，个人使用无碍；公开分发时履行开源义务。
+- 许可：上游 AGPL-3.0，fork 需保持开源义务。上游 `TRADEMARK.md` 另行约束品牌：个人自用可以保留 EdgeEver 名称、图标和 `org.edgeever.mobile` 包名，但**不要把这个包公开发布或分发给别人**；若要公开分发修改版客户端，必须先改名、换图标、换包名。
