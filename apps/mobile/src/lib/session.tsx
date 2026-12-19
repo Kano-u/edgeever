@@ -1,6 +1,7 @@
 import { createMobileEdgeEverClient, type MobileEdgeEverClient } from "@edgeever/client/mobile";
+import { getInstanceAccessHeaders, resolveInstanceAccess, type InstanceAccess } from "./instance-access";
 import { clearMobileAttachmentCache } from "./mobile-attachments";
-import { resolveInstanceUrlInput, type AuthSession, type AuthUser } from "@edgeever/shared/mobile-native";
+import { type AuthSession, type AuthUser } from "@edgeever/shared/mobile-native";
 import { useQueryClient } from "@tanstack/react-query";
 import { fetch as expoFetch } from "expo/fetch";
 import * as SecureStore from "expo-secure-store";
@@ -24,6 +25,8 @@ export type MobileSession = {
   baseUrl: string;
   token: string;
   user: AuthUser | null;
+  /** Present when the instance is behind a share gateway such as WorkBuddy. */
+  shareCode?: string;
   /** Signed in with a recovery code: only the forced TOTP rebind screen may show. */
   mfaRebindRequired?: boolean;
 };
@@ -33,6 +36,7 @@ export type MfaSignInInput = {
   challengeToken: string;
   code?: string;
   recoveryCode?: string;
+  shareCode?: string;
   locale?: string;
 };
 
@@ -41,7 +45,7 @@ type SessionContextValue = {
   session: MobileSession | null;
   client: MobileEdgeEverClient | null;
   /** Throws the login error; `getMfaChallenge(error)` tells when a second step is needed. */
-  signIn: (input: { baseUrl: string; username: string; password: string; locale?: string }) => Promise<void>;
+  signIn: (input: { baseUrl: string; username: string; password: string; shareCode?: string; locale?: string }) => Promise<void>;
   /** Second login step. Uses a client without `onUnauthorized`, so a 401 never drops a session. */
   completeMfaSignIn: (input: MfaSignInInput) => Promise<void>;
   /** Replaces the restricted session with the rotated token returned by `confirmTotpSetup`. */
@@ -115,6 +119,7 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
     return createMobileEdgeEverClient({
       baseUrl: session.baseUrl,
       token: session.token,
+      instanceHeaders: getInstanceAccessHeaders(session),
       fetch: createRebindAwareFetch(markRebindRequired),
       directAiGeneration: true,
       onUnauthorized: () => {
@@ -125,24 +130,29 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
     });
   }, [markRebindRequired, queryClient, session]);
 
-  const acceptAuthSession = useCallback(async (baseUrl: string, authSession: AuthSession) => {
+  const acceptAuthSession = useCallback(async (access: InstanceAccess, authSession: AuthSession) => {
     if (!authSession.authenticated || !authSession.sessionToken) {
       throw new Error(MISSING_MOBILE_SESSION_MESSAGE);
     }
 
     queryClient.clear();
     await persistSession({
-      baseUrl,
+      baseUrl: access.baseUrl,
       token: authSession.sessionToken,
       user: authSession.user,
+      ...(access.shareCode ? { shareCode: access.shareCode } : {}),
       ...(authSession.mfaRebindRequired ? { mfaRebindRequired: true } : {}),
     });
   }, [persistSession, queryClient]);
 
-  const signIn = useCallback(async (input: { baseUrl: string; username: string; password: string; locale?: string }) => {
-    const baseUrl = normalizeInstanceUrl(resolveInstanceUrlInput(input.baseUrl));
+  const signIn = useCallback(async (input: { baseUrl: string; username: string; password: string; shareCode?: string; locale?: string }) => {
+    const access = resolveInstanceAccess(input.baseUrl, input.shareCode);
     const deviceId = await getOrCreateDeviceId();
-    const loginClient = createMobileEdgeEverClient({ baseUrl, fetch: expoFetch as typeof fetch });
+    const loginClient = createMobileEdgeEverClient({
+      baseUrl: access.baseUrl,
+      instanceHeaders: getInstanceAccessHeaders(access),
+      fetch: expoFetch as typeof fetch,
+    });
     const authSession = await loginClient.login({
       username: input.username,
       password: input.password,
@@ -150,34 +160,44 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
       locale: input.locale,
     });
 
-    await acceptAuthSession(baseUrl, authSession);
+    await acceptAuthSession(access, authSession);
   }, [acceptAuthSession]);
 
   const completeMfaSignIn = useCallback(async (input: MfaSignInInput) => {
-    const baseUrl = normalizeInstanceUrl(resolveInstanceUrlInput(input.baseUrl));
+    const access = resolveInstanceAccess(input.baseUrl, input.shareCode);
     // The challenge is bound to the device id sent with the password step.
     const deviceId = await getOrCreateDeviceId();
-    const loginClient = createMobileEdgeEverClient({ baseUrl, fetch: expoFetch as typeof fetch });
+    const loginClient = createMobileEdgeEverClient({
+      baseUrl: access.baseUrl,
+      instanceHeaders: getInstanceAccessHeaders(access),
+      fetch: expoFetch as typeof fetch,
+    });
     const authSession = await loginClient.completeMfaLogin({
       challengeToken: input.challengeToken,
       ...(input.recoveryCode ? { recoveryCode: input.recoveryCode } : { code: input.code }),
       deviceId,
       locale: input.locale,
     });
-    await acceptAuthSession(baseUrl, authSession);
+    await acceptAuthSession(access, authSession);
   }, [acceptAuthSession]);
 
   const finishMfaRebind = useCallback(async (sessionToken?: string) => {
     const current = sessionRef.current;
     if (!current) return;
     const token = sessionToken || current.token;
-    const refreshClient = createMobileEdgeEverClient({ baseUrl: current.baseUrl, token, fetch: expoFetch as typeof fetch });
+    const refreshClient = createMobileEdgeEverClient({
+      baseUrl: current.baseUrl,
+      token,
+      instanceHeaders: getInstanceAccessHeaders(current),
+      fetch: expoFetch as typeof fetch,
+    });
     const authSession = await refreshClient.getSession().catch(() => null);
     queryClient.clear();
     await persistSession({
       baseUrl: current.baseUrl,
       token,
       user: authSession?.user ?? current.user,
+      ...(current.shareCode ? { shareCode: current.shareCode } : {}),
       ...(authSession?.mfaRebindRequired ? { mfaRebindRequired: true } : {}),
     });
   }, [persistSession, queryClient]);
@@ -217,10 +237,4 @@ export const useSession = () => {
   }
 
   return context;
-};
-
-const normalizeInstanceUrl = (value: string) => {
-  const trimmed = value.trim();
-  const withProtocol = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
-  return withProtocol.replace(/\/+$/, "");
 };

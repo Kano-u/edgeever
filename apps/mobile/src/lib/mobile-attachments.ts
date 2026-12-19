@@ -7,6 +7,7 @@ import {
   resourceUrlsReferToSameAttachment,
   type TiptapDoc,
 } from "@edgeever/shared/mobile-native";
+import { buildInstanceResourceHeaders } from "./instance-access";
 import {
   resolveExportFilename,
   resolveResourceMimeType,
@@ -32,6 +33,8 @@ export type AttachmentClient = Pick<ReturnType<typeof createMobileEdgeEverClient
 export type MobileResourceDownloadOptions = {
   baseUrl: string;
   token?: string | null;
+  /** Required when the instance is behind a share gateway. */
+  shareCode?: string | null;
 };
 
 export const buildMobileResourceDownloadRequest = (
@@ -39,7 +42,7 @@ export const buildMobileResourceDownloadRequest = (
   options: MobileResourceDownloadOptions,
 ) => ({
   url: `${options.baseUrl.replace(/\/+$/, "")}/api/v1/resources/${encodeURIComponent(resourceId)}/blob`,
-  headers: options.token ? { Authorization: `Bearer ${options.token}` } : undefined,
+  headers: buildInstanceResourceHeaders(options),
 });
 
 /**

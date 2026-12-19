@@ -53,6 +53,21 @@ describe("mobile attachments", () => {
     });
   });
 
+  test("authenticates a native disk download through a share gateway", () => {
+    expect(buildMobileResourceDownloadRequest("res_1", {
+      baseUrl: "https://notes.example",
+      token: "secret",
+      shareCode: "code",
+    })).toEqual({
+      url: "https://notes.example/api/v1/resources/res_1/blob",
+      headers: {
+        "Authorization": "Bearer secret",
+        "Cookie": "edgeever_session=secret",
+        "X-Share-Code": "code",
+      },
+    });
+  });
+
   test("recognizes resource links and attachment paragraphs", () => {
     expect(getMobileAttachmentTarget(href, "📄 报告：report.pdf")).toEqual(attachmentTarget);
     expect(getParagraphAttachmentTarget({

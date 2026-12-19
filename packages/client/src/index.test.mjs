@@ -67,6 +67,58 @@ describe("EdgeEver client HTTP contract", () => {
     expect(release.version).toBe("1.47.0");
   });
 
+  test("sends instance headers to the instance origin only", async () => {
+    const calls = [];
+    const client = createEdgeEverClient({
+      baseUrl: "https://notes.example/",
+      token: "secret",
+      instanceHeaders: () => ({ "X-Share-Code": "code", Cookie: "edgeever_session=secret", Authorization: "from-instance-headers" }),
+      fetch: async (input, init) => {
+        calls.push({ url: String(input), headers: new Headers(init.headers) });
+        return jsonResponse({});
+      },
+    });
+
+    await client.listNotebooks();
+    await client.getResourceBlob("https://NOTES.example/api/v1/resources/res_1/blob");
+    await client.getResourceBlob("https://cdn.example/file.bin");
+    await client.fetchAiProvider("https://api.provider.example/v1/models", {});
+
+    const header = (index, name) => calls[index].headers.get(name);
+    // Relative paths and absolute URLs on the instance origin carry the headers.
+    expect(calls[0].url).toBe("https://notes.example/api/v1/notebooks");
+    expect(header(0, "X-Share-Code")).toBe("code");
+    expect(header(0, "Cookie")).toBe("edgeever_session=secret");
+    // Headers set by the request itself win over the instance headers.
+    expect(header(0, "Authorization")).toBe("Bearer secret");
+    expect(header(1, "X-Share-Code")).toBe("code");
+    expect(header(1, "Cookie")).toBe("edgeever_session=secret");
+    // An absolute URL is fetched without the bearer token, so nothing competes with the instance headers.
+    expect(header(1, "Authorization")).toBe("from-instance-headers");
+    // Other origins, such as storage hosts and AI providers, never see them.
+    for (const index of [2, 3]) {
+      expect(header(index, "X-Share-Code")).toBeNull();
+      expect(header(index, "Cookie")).toBeNull();
+      expect(header(index, "Authorization")).toBeNull();
+    }
+  });
+
+  test("leaves requests untouched without instance headers", async () => {
+    const calls = [];
+    const client = createEdgeEverClient({
+      baseUrl: () => "https://notes.example",
+      fetch: async (input, init) => {
+        calls.push(Object.fromEntries(new Headers(init.headers)));
+        return jsonResponse({});
+      },
+    });
+
+    await client.listNotebooks();
+    await client.getResourceBlob("https://notes.example/api/v1/resources/res_1/blob");
+
+    expect(calls.map(headers => Object.keys(headers).sort())).toEqual([["content-type"], []]);
+  });
+
   test("normalizes the base URL and sends backup pagination with auth", async () => {
     const calls = [];
     const client = createEdgeEverClient({

@@ -7,7 +7,7 @@ import {
   StyleSheet,
   View,
 } from "react-native";
-import { getMfaChallenge } from "@edgeever/client/mobile";
+import { ApiRequestError, getMfaChallenge } from "@edgeever/client/mobile";
 import { PUBLIC_DEMO_INSTANCE_URL, type MfaChallenge } from "@edgeever/shared/mobile-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { ActivityIndicator, GitHub, LockKeyhole } from "../components/icons";
@@ -18,6 +18,7 @@ import {
   TotpRecoveryCodeInput,
   useTwoFactorCopy,
 } from "../components/TotpFlowParts";
+import { INVALID_INSTANCE_SHARE_CODE_MESSAGE, parseInstanceShareLink } from "../lib/instance-access";
 import { formatMobileLoginError } from "../lib/login-error";
 import { formatMobileCopy, useMobileLocale } from "../lib/mobile-locale";
 import { classifyMfaLoginError, isCompleteTotpCode, isPlausibleRecoveryCode } from "../lib/mobile-totp";
@@ -25,6 +26,11 @@ import { resolveMobileThemeStyles, useMobileTheme, type MobileResolvedTheme } fr
 import { useSession } from "../lib/session";
 
 const GITHUB_REPOSITORY_URL = "https://github.com/tianma-if/edgeever";
+const SHARE_GATEWAY_HINT = "若实例位于 WorkBuddy 等分享网关之后，请在分享码一栏填写分享码，或直接粘贴完整分享链接。";
+
+/** A share gateway answers with its own 403 page before the request reaches EdgeEver. */
+const isShareGatewayBlocked = (error: unknown) =>
+  error instanceof ApiRequestError && error.status === 403 && !error.responseDiagnostics?.isEdgeEverApiError;
 
 export const LoginScreen = () => {
   const { resolvedTheme } = useMobileTheme();
@@ -33,12 +39,14 @@ export const LoginScreen = () => {
   const { t: twoFactor } = useTwoFactorCopy();
   const { completeMfaSignIn, signIn } = useSession();
   const [baseUrl, setBaseUrl] = useState("");
+  const [shareCode, setShareCode] = useState("");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [shareGatewayBlocked, setShareGatewayBlocked] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   // Second step after the password was accepted for an account with TOTP.
-  const [mfa, setMfa] = useState<{ challenge: MfaChallenge; baseUrl: string; username: string; method: "totp" | "recovery" } | null>(null);
+  const [mfa, setMfa] = useState<{ challenge: MfaChallenge; baseUrl: string; username: string; shareCode: string; method: "totp" | "recovery" } | null>(null);
   const [mfaCode, setMfaCode] = useState("");
   const [recoveryCode, setRecoveryCode] = useState("");
 
@@ -47,6 +55,15 @@ export const LoginScreen = () => {
     ? mfa.method === "totp" ? isCompleteTotpCode(mfaCode) : isPlausibleRecoveryCode(recoveryCode)
     : false;
 
+  // A pasted share link leaves the bare instance address behind and fills in the share code.
+  const splitShareLink = () => {
+    const shareLink = parseInstanceShareLink(baseUrl);
+    if (shareLink) {
+      setBaseUrl(shareLink.baseUrl);
+      setShareCode(shareLink.shareCode);
+    }
+  };
+
   const handleSubmit = async () => {
     if (!canSubmit || submitting) {
       return;
@@ -54,18 +71,24 @@ export const LoginScreen = () => {
 
     setSubmitting(true);
     setError(null);
+    setShareGatewayBlocked(false);
 
     try {
-      await signIn({ baseUrl, username, password, locale: resolvedLocale });
+      await signIn({ baseUrl, username, password, shareCode, locale: resolvedLocale });
     } catch (signInError) {
       const challenge = getMfaChallenge(signInError);
       if (challenge) {
         setPassword("");
         setMfaCode("");
         setRecoveryCode("");
-        setMfa({ challenge, baseUrl, username: username.trim(), method: "totp" });
+        setMfa({ challenge, baseUrl, username: username.trim(), shareCode, method: "totp" });
       } else {
-        setError(formatMobileLoginError(signInError, resolvedLocale));
+        setShareGatewayBlocked(isShareGatewayBlocked(signInError));
+        setError(
+          signInError instanceof Error && signInError.message === INVALID_INSTANCE_SHARE_CODE_MESSAGE
+            ? signInError.message
+            : formatMobileLoginError(signInError, resolvedLocale),
+        );
       }
     } finally {
       setSubmitting(false);
@@ -99,6 +122,7 @@ export const LoginScreen = () => {
         baseUrl: mfa.baseUrl,
         challengeToken: mfa.challenge.challengeToken,
         ...(mfa.method === "recovery" ? { recoveryCode } : { code: mfaCode }),
+        shareCode: mfa.shareCode,
         locale: resolvedLocale,
       });
     } catch (mfaError) {
@@ -206,10 +230,24 @@ export const LoginScreen = () => {
                     autoCorrect={false}
                     keyboardType="url"
                     onChangeText={setBaseUrl}
+                    onEndEditing={splitShareLink}
                     placeholder={PUBLIC_DEMO_INSTANCE_URL}
                     placeholderTextColor="#94a3b8"
                     style={styles.input}
                     value={baseUrl}
+                  />
+                </View>
+
+                <View style={styles.field}>
+                  <Text style={styles.label}>分享码（可选）</Text>
+                  <TextInput
+                    autoCapitalize="none"
+                    autoCorrect={false}
+                    onChangeText={setShareCode}
+                    placeholder="WorkBuddy 等分享网关需要"
+                    placeholderTextColor="#94a3b8"
+                    style={styles.input}
+                    value={shareCode}
                   />
                 </View>
 
@@ -237,6 +275,7 @@ export const LoginScreen = () => {
                 </View>
 
                 {error ? <Text style={styles.error}>{error}</Text> : null}
+                {shareGatewayBlocked ? <Text style={styles.hint}>{SHARE_GATEWAY_HINT}</Text> : null}
 
                 <Pressable
                   accessibilityRole="button"
@@ -362,6 +401,11 @@ const baseLoginStyles = StyleSheet.create({
     color: "#dc2626",
     fontSize: 13,
     lineHeight: 18,
+  },
+  hint: {
+    color: "#64748b",
+    fontSize: 12,
+    lineHeight: 17,
   },
   button: {
     alignItems: "center",

@@ -26,6 +26,7 @@ type MobileVideoPlayerModalProps = {
   onClose: () => void;
   onOpenActions?: (target: MobileResourceTarget) => void;
   paused?: boolean;
+  shareCode?: string;
   target: MobileResourceTarget | null;
   token?: string | null;
 };
@@ -142,6 +143,7 @@ export const MobileVideoPlayerModal = ({
   onClose,
   onOpenActions,
   paused = false,
+  shareCode,
   target,
   token,
 }: MobileVideoPlayerModalProps) => {
@@ -165,7 +167,7 @@ export const MobileVideoPlayerModal = ({
     setResolving(true);
     setResolveError(null);
 
-    void resolveMobileVideoPlaybackSource(client, target, { baseUrl, token })
+    void resolveMobileVideoPlaybackSource(client, target, { baseUrl, token, shareCode })
       .then((resolved) => {
         if (!cancelled) {
           setSource(resolved);
@@ -182,7 +184,7 @@ export const MobileVideoPlayerModal = ({
     return () => {
       cancelled = true;
     };
-  }, [baseUrl, client, retryToken, target, token]);
+  }, [baseUrl, client, retryToken, shareCode, target, token]);
 
   return (
     <Modal

@@ -141,6 +141,8 @@ export type EdgeEverClientOptions = {
    * defaults to the global `fetch`, and `null` turns the fallback off.
    */
   modelCatalogFetch?: typeof fetch | null;
+  /** Extra headers for requests to the instance origin only (see `request-transport.ts`). */
+  instanceHeaders?: Record<string, string> | (() => Record<string, string>);
   beforeRequest?: (context: EdgeEverClientRequestContext) => void | Promise<void>;
   shouldAttachToken?: (path: string) => boolean;
   onUnauthorized?: (context: EdgeEverClientRequestContext) => void | Promise<void>;

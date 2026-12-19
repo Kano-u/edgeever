@@ -50,6 +50,7 @@ import {
   type MobileResourceTarget,
   type MobileResourceTransferHooks,
 } from "../lib/mobile-attachments";
+import { buildInstanceResourceHeaders } from "../lib/instance-access";
 import { localizeUntitledMemoTitle, useMobileLocale, getMobileCatalog, formatMobileCopy, type MobileLocale } from "../lib/mobile-locale";
 import {
   createOnceProtectedResourceFailureNotifier,
@@ -135,9 +136,9 @@ const getSavedImagePath = (destination: string) => {
   }
 };
 
-type SessionLike = { baseUrl: string; token: string } | null;
+type SessionLike = { baseUrl: string; token: string; shareCode?: string } | null;
 type AuthenticatedImageSource = {
-  headers?: { Authorization: string };
+  headers?: Record<string, string>;
   uri: string;
 };
 
@@ -152,7 +153,7 @@ const getAuthenticatedResourceSource = (
 
   return {
     uri,
-    ...(session?.token && isProtectedResource ? { headers: { Authorization: `Bearer ${session.token}` } } : {}),
+    ...(session?.token && isProtectedResource ? { headers: buildInstanceResourceHeaders(session) } : {}),
   };
 };
 
@@ -675,13 +676,13 @@ export const MemoDetailModal = ({
 
   const downloadResource = useCallback(async (target: MobileResourceTarget, hooks?: MobileResourceTransferHooks) => {
     if (!client) throw new Error(getMobileCatalog(resolvedLocale).mobile.common.resourceUnavailable);
-    await openMobileResource(client, target, { baseUrl, token: session?.token }, hooks);
-  }, [baseUrl, client, resolvedLocale, session?.token]);
+    await openMobileResource(client, target, { baseUrl, token: session?.token, shareCode: session?.shareCode }, hooks);
+  }, [baseUrl, client, resolvedLocale, session?.shareCode, session?.token]);
 
   const openResourceWithApp = useCallback(async (target: MobileResourceTarget, hooks?: MobileResourceTransferHooks) => {
     if (!client) throw new Error(getMobileCatalog(resolvedLocale).mobile.common.resourceUnavailable);
-    await openMobileResourceWithApp(client, target, { baseUrl, token: session?.token }, hooks);
-  }, [baseUrl, client, resolvedLocale, session?.token]);
+    await openMobileResourceWithApp(client, target, { baseUrl, token: session?.token, shareCode: session?.shareCode }, hooks);
+  }, [baseUrl, client, resolvedLocale, session?.shareCode, session?.token]);
   const handleViewerNotebookSelect = useCallback((nextNotebookId: string) => {
     setViewerNotebookPickerOpen(false);
     if (nextNotebookId && nextNotebookId !== "all") setViewerNotebookId(nextNotebookId);
@@ -712,14 +713,14 @@ export const MemoDetailModal = ({
 
   const saveResourceAs = useCallback(async (target: MobileResourceTarget, hooks?: MobileResourceTransferHooks) => {
     if (!client) throw new Error(getMobileCatalog(resolvedLocale).mobile.common.resourceUnavailable);
-    const result = await saveMobileResourceAs(client, target, { baseUrl, token: session?.token }, hooks);
+    const result = await saveMobileResourceAs(client, target, { baseUrl, token: session?.token, shareCode: session?.shareCode }, hooks);
     if (result.kind === "saf") {
       Alert.alert(
         getMobileCatalog(resolvedLocale).mobile.common.downloaded,
         formatMobileCopy(getMobileCatalog(resolvedLocale).mobile.common.savedFile, { filename: result.filename })
       );
     }
-  }, [baseUrl, client, resolvedLocale, session?.token]);
+  }, [baseUrl, client, resolvedLocale, session?.shareCode, session?.token]);
 
   const loadViewerResource = useCallback((source: string) => {
     if (!client) {
@@ -2179,6 +2180,7 @@ export const MemoDetailModal = ({
           onClose={() => setVideoTarget(null)}
           onOpenActions={(target) => isEditing ? editor.setResourceTarget(target) : setResourceTarget(target)}
           paused={Boolean(isEditing ? editor.resourceTarget : resourceTarget)}
+          shareCode={session?.shareCode}
           target={videoTarget}
           token={session?.token}
         />

@@ -43,11 +43,35 @@ const normalizeBaseUrl = (value?: string) => {
 
 export const isAbsoluteHttpUrl = (value: string) => /^https?:\/\//i.test(value);
 
+const getUrlOrigin = (value: string) => /^[a-z][a-z0-9+.-]*:\/\/[^/?#]+/i.exec(value)?.[0].toLowerCase() ?? "";
+
 export const createRequestTransport = (options: EdgeEverClientOptions) => {
   const getFetch = () => options.fetch ?? globalThis.fetch;
   const getBaseUrl = () => normalizeBaseUrl(
     typeof options.baseUrl === "function" ? options.baseUrl() : options.baseUrl,
   );
+  // Gateways in front of an instance may need extra headers. Absolute URLs to
+  // storage or any other origin never receive them, and neither do the model
+  // provider requests, which bypass this transport.
+  const applyInstanceHeaders = (headers: Headers, requestUrl: string) => {
+    if (!options.instanceHeaders) {
+      return;
+    }
+    if (isAbsoluteHttpUrl(requestUrl)) {
+      const instanceOrigin = getUrlOrigin(getBaseUrl());
+      if (!instanceOrigin || getUrlOrigin(requestUrl) !== instanceOrigin) {
+        return;
+      }
+    }
+    const instanceHeaders = typeof options.instanceHeaders === "function"
+      ? options.instanceHeaders()
+      : options.instanceHeaders;
+    for (const [name, value] of Object.entries(instanceHeaders)) {
+      if (value && !headers.has(name)) {
+        headers.set(name, value);
+      }
+    }
+  };
   const getToken = () => {
     const token = typeof options.token === "function" ? options.token() : options.token;
     return token || undefined;
@@ -80,6 +104,7 @@ export const createRequestTransport = (options: EdgeEverClientOptions) => {
     }
 
     const requestUrl = isAbsoluteHttpUrl(path) ? path : `${getBaseUrl()}${path}`;
+    applyInstanceHeaders(headers, requestUrl);
     const response = await getFetch()(requestUrl, {
       credentials: "include",
       ...init,

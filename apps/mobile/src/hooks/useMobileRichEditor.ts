@@ -476,6 +476,7 @@ export const useMobileRichEditor = ({
     resolvedLocale,
     resourceCacheRef: resourceDataUrlCacheRef,
     sessionBaseUrl: session?.baseUrl,
+    sessionShareCode: session?.shareCode,
     token: session?.token,
   });
 

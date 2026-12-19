@@ -1259,6 +1259,7 @@ export const CreateMemoModal = ({
     resolvedLocale,
     resourceCacheRef: resourceDataUrlCacheRef,
     sessionBaseUrl: session?.baseUrl,
+    sessionShareCode: session?.shareCode,
     token: session?.token,
   });
 
@@ -1430,6 +1431,7 @@ export const CreateMemoModal = ({
         onClose={() => setVideoTarget(null)}
         onOpenActions={(target) => setResourceTarget(target)}
         paused={Boolean(resourceTarget)}
+        shareCode={session?.shareCode}
         target={videoTarget}
         token={session?.token}
       />
@@ -1781,6 +1783,7 @@ export const RichEditorModal = ({
     resolvedLocale,
     resourceCacheRef: resourceDataUrlCacheRef,
     sessionBaseUrl: session?.baseUrl,
+    sessionShareCode: session?.shareCode,
     token: session?.token,
   });
 
@@ -2013,6 +2016,7 @@ export const RichEditorModal = ({
           onClose={() => setVideoTarget(null)}
           onOpenActions={(target) => setResourceTarget(target)}
           paused={Boolean(resourceTarget)}
+          shareCode={session?.shareCode}
           target={videoTarget}
           token={session?.token}
         />

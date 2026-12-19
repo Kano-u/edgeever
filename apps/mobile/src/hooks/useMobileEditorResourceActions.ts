@@ -26,6 +26,7 @@ type Options = {
   resolvedLocale: MobileLocale;
   resourceCacheRef: MutableRefObject<Map<string, Promise<string | null>>>;
   sessionBaseUrl?: string;
+  sessionShareCode?: string;
   token?: string;
 };
 
@@ -39,6 +40,7 @@ export const useMobileEditorResourceActions = ({
   resolvedLocale,
   resourceCacheRef,
   sessionBaseUrl,
+  sessionShareCode,
   token,
 }: Options) => {
   const loadEditorResource = useCallback((source: string) => {
@@ -54,24 +56,24 @@ export const useMobileEditorResourceActions = ({
 
   const downloadResource = useCallback(async (target: MobileResourceTarget, hooks?: MobileResourceTransferHooks) => {
     if (!client) throw new Error(getMobileCatalog(resolvedLocale).mobile.resources.attachmentUnavailable);
-    await openMobileResource(client, target, { baseUrl: sessionBaseUrl ?? baseUrl, token }, hooks);
-  }, [baseUrl, client, sessionBaseUrl, resolvedLocale, token]);
+    await openMobileResource(client, target, { baseUrl: sessionBaseUrl ?? baseUrl, token, shareCode: sessionShareCode }, hooks);
+  }, [baseUrl, client, resolvedLocale, sessionBaseUrl, sessionShareCode, token]);
 
   const openResourceWithApp = useCallback(async (target: MobileResourceTarget, hooks?: MobileResourceTransferHooks) => {
     if (!client) throw new Error(getMobileCatalog(resolvedLocale).mobile.resources.attachmentUnavailable);
-    await openMobileResourceWithApp(client, target, { baseUrl: sessionBaseUrl ?? baseUrl, token }, hooks);
-  }, [baseUrl, client, sessionBaseUrl, resolvedLocale, token]);
+    await openMobileResourceWithApp(client, target, { baseUrl: sessionBaseUrl ?? baseUrl, token, shareCode: sessionShareCode }, hooks);
+  }, [baseUrl, client, resolvedLocale, sessionBaseUrl, sessionShareCode, token]);
 
   const saveResourceAs = useCallback(async (target: MobileResourceTarget, hooks?: MobileResourceTransferHooks) => {
     if (!client) throw new Error(getMobileCatalog(resolvedLocale).mobile.common.resourceUnavailable);
-    const result = await saveMobileResourceAs(client, target, { baseUrl: sessionBaseUrl ?? baseUrl, token }, hooks);
+    const result = await saveMobileResourceAs(client, target, { baseUrl: sessionBaseUrl ?? baseUrl, token, shareCode: sessionShareCode }, hooks);
     if (result.kind === "saf") {
       Alert.alert(
         getMobileCatalog(resolvedLocale).mobile.common.downloaded,
         formatMobileCopy(getMobileCatalog(resolvedLocale).mobile.common.savedFile, { filename: result.filename }),
       );
     }
-  }, [baseUrl, client, resolvedLocale, sessionBaseUrl, token]);
+  }, [baseUrl, client, resolvedLocale, sessionBaseUrl, sessionShareCode, token]);
 
   const requireMutableClient = useCallback(() => {
     if (!client || !canMutate()) {
