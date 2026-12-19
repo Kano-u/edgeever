@@ -5,7 +5,7 @@
 2026-12-19 已实现。改动只在安卓端和共享客户端传输层，**服务端没有改动也不需要重新部署**（线上仍是上游 v2.67.0）。
 
 - 代码托管：GitHub **公开**仓库 `Kano-u/edgeever`（应用户要求公开；仓库描述和 README 顶部都标明是非官方个人 fork）。本地克隆 `D:\2\EdgeEver` 的远程名 `github` 指向它，`origin` 仍指上游以便合并更新。本地的 fork 分支是 `workbuddy`，推送为远端的 `main`；本地 `main` 保持与上游一致。
-- 安装包：由 GitHub Actions 构建（第 4 节）。USB 真机验证尚未完成（构建时没有连接设备）。
+- 安装包：由 GitHub Actions 构建（第 4 节）。2026-12-19 首次云端构建成功（约 13 分钟），已在本机签名并做静态校验（签名者、包名、bundle 中的改动、OTA 更新已关闭）。**USB 真机验证尚未完成**（签名时没有连接设备）。
 
 ## 1. 部署现状（不要重复部署）
 
@@ -50,7 +50,9 @@ draft release 而不是公开 artifact：仓库是公开的，Actions artifact �
 ```sh
 gh workflow run workbuddy-android.yml --repo Kano-u/edgeever   # 推送到 main 且改动相关路径时也会自动触发
 gh run watch --repo Kano-u/edgeever
-gh release download workbuddy-android --repo Kano-u/edgeever --pattern '*-unsigned.apk' \
+# 发布资产直连很慢（实测约 10 KB/s），要走本机代理；下完用 sha256sum 对照
+# `gh release view workbuddy-android --repo Kano-u/edgeever --json assets` 给出的 digest。
+HTTPS_PROXY=http://127.0.0.1:10808 gh release download workbuddy-android --repo Kano-u/edgeever --pattern '*-unsigned.apk' \
   --dir D:/2/wbexec/.state/edgeever-android-signing/download
 bash D:/2/wbexec/.state/edgeever-android-signing/sign-apk.sh \
   D:/2/wbexec/.state/edgeever-android-signing/download/*-unsigned.apk
@@ -81,6 +83,7 @@ adb install -r <签名后的 apk>
 
 - `bun run typecheck`、`bun run typecheck:mobile` 通过；相关单测通过（`instance-access.test.ts`、`mobile-attachments.test.mjs`、`packages/client/src/index.test.mjs` 等）。
 - 端到端：`bun D:/2/wbexec/.state/edgeever-e2e-share-gateway.ts` 用 Bun 加载本仓库的真实 client/transport/session 源码，按 App 的请求形态对线上网关跑登录 → 会话 → 列表 → 资源 → 登出，并含两组对照（无分享码被 403；只有分享码 + Bearer 仍未认证），全部通过。
+- 安装包静态校验（2026-12-19，v2.67.0 arm64，云端构建）：签名者是个人 keystore；包名 `org.edgeever.mobile`、versionCode 309；Hermes bundle 中含 `X-Share-Code`、`edgeever_session` 等改动；清单中 `expo.modules.updates.ENABLED=false`。
 
 未完成：
 
@@ -92,4 +95,5 @@ adb install -r <签名后的 apk>
 - App 内「分享笔记」生成的 `/share/<token>` 链接不含分享码，网关后对外访问仍会被 403（有意不把分享码带出去）。
 - 分享码变更（例如换了沙箱）后，在 App 里退出登录再用新分享链接登录即可。
 - 跟进上游：`git fetch origin` 后合并上游 `main`，推送到 `github` 远程会自动触发构建；核对 `.github/workflows/` 里是否新增了需要禁用的工作流。
+- 仓库是公开的：每次推送前把待推送的差异过一遍 `python -I D:/2/wbexec/.state/scan-fork-secrets.py`（用法见脚本开头，它会读本机的 `edgeever-aff.md` / `edgeever-aff.env` / `signing.env`，只报告命中的变量名），确认没有沙箱域名、分享码或密码。
 - 许可：上游 AGPL-3.0，fork 需保持开源义务。上游 `TRADEMARK.md` 另行约束品牌：个人自用可以保留 EdgeEver 名称、图标和 `org.edgeever.mobile` 包名，但**不要把这个包公开发布或分发给别人**；若要公开分发修改版客户端，必须先改名、换图标、换包名。
