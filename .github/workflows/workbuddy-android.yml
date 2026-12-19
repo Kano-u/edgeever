@@ -1,0 +1,99 @@
+name: WorkBuddy fork Android APK
+
+# Personal-fork build of apps/mobile (see WORKBUDDY_FORK.md). It runs on a
+# GitHub-hosted Ubuntu runner because the upstream mobile workflow only runs on
+# the official repository's self-hosted macOS runner. The APK is uploaded
+# unsigned and signed locally with the personal keystore, so no signing secret
+# lives in this repository.
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - "apps/mobile/**"
+      - "packages/client/**"
+      - "packages/shared/**"
+      - "bun.lock"
+      - ".github/workflows/workbuddy-android.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: workbuddy-android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    name: Build unsigned arm64 APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Install dependencies
+        run: |
+          for attempt in 1 2 3; do
+            if bun install --frozen-lockfile; then
+              exit 0
+            fi
+            if [[ "$attempt" = "3" ]]; then
+              exit 1
+            fi
+            sleep "$((15 * attempt))"
+          done
+
+      - name: Typecheck
+        run: bun run typecheck:mobile
+
+      - name: Generate Android project
+        working-directory: apps/mobile
+        run: bunx expo prebuild --platform android --no-install
+
+      - name: Build fast release APK
+        working-directory: apps/mobile/android
+        run: |
+          # The APK is signed locally after download: leave the release build type unsigned.
+          sed -i '/^        release {/,/^        }/ s/signingConfig signingConfigs.debug/signingConfig null/' app/build.gradle
+          grep -q "signingConfig null" app/build.gradle
+          # Same switches as `bun run build:android:fast`: no R8, resource shrinking or PNG crunching.
+          ./gradlew :app:assembleRelease --build-cache --parallel \
+            "-Dorg.gradle.jvmargs=-Xmx5g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8" \
+            -PreactNativeArchitectures=arm64-v8a \
+            -Pandroid.enableMinifyInReleaseBuilds=false \
+            -Pandroid.enableShrinkResourcesInReleaseBuilds=false \
+            -Pandroid.enablePngCrunchInReleaseBuilds=false
+
+      - name: Collect APK
+        run: |
+          version="$(node -p "JSON.parse(require('fs').readFileSync('apps/mobile/app.json', 'utf8')).expo.version")"
+          mkdir -p "$RUNNER_TEMP/apk"
+          cp apps/mobile/android/app/build/outputs/apk/release/app-release-unsigned.apk \
+            "$RUNNER_TEMP/apk/EdgeEver-workbuddy-v${version}-arm64-unsigned.apk"
+          ls -la "$RUNNER_TEMP/apk"
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v7
+        with:
+          name: edgeever-workbuddy-android-unsigned
+          path: ${{ runner.temp }}/apk/*.apk
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 30
