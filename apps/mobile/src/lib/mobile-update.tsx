@@ -16,6 +16,13 @@ import { openMobileInstallUpdateSource } from "./mobile-update-destination";
 
 const FOREGROUND_CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000;
 
+/**
+ * This is a personal fork. The upstream EAS project, GitHub releases and Play
+ * would replace it with the official app, which cannot sign in behind a share
+ * gateway, so every update path stays off (`updates.enabled` too in app.json).
+ */
+const UPDATES_DISABLED = true;
+
 type MobileUpdateStatus = "idle" | "checking" | "available" | "downloading" | "ready";
 export type MobileUpdateKind = "install" | "ota" | "play";
 
@@ -61,7 +68,7 @@ export const MobileUpdateProvider = ({ children }: { children: ReactNode }) => {
     setUpdateKind("play");
     setStatus(state.status);
   }), []);
-  const isSupported = !__DEV__ && (Platform.OS === "android" || Updates.isEnabled);
+  const isSupported = !UPDATES_DISABLED && !__DEV__ && (Platform.OS === "android" || Updates.isEnabled);
   const installedVersion = Updates.runtimeVersion ?? Constants.expoConfig?.version ?? null;
 
   const showLinkError = useCallback(() => {
